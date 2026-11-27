@@ -27,6 +27,8 @@ internal static class RlpxErrorHandler
     /// </returns>
     public static bool TryHandle(ISession session, Exception exception, ILogger logger)
     {
+        if (logger.IsInfo) logger.Info($"RLPX-ERR {session?.Direction} state={session?.State} best={session?.BestStateReached} closing={session?.IsClosing} netIdMatched={session?.IsNetworkIdMatched} client={session?.Node?.ClientId} host={session?.RemoteHost} type={exception.GetType().Name} {exception}");
+
         if (exception is SocketException or RlpReaderException or ReadTimeoutException or RlpxReadTimeoutException)
         {
             if (logger.IsTrace) TraceCommunicationError(session, exception, logger);
