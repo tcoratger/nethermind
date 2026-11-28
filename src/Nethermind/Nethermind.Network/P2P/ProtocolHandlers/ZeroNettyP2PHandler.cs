@@ -172,6 +172,8 @@ public class ZeroNettyP2PHandler(ISession session, ILogManager logManager) : Sim
 
     public override void ExceptionCaught(IChannelHandlerContext context, Exception exception)
     {
+        if (_logger.IsInfo) _logger.Info($"RLPX-ERR {_session?.Direction} state={_session?.State} best={_session?.BestStateReached} closing={_session?.IsClosing} netIdMatched={_session?.IsNetworkIdMatched} client={_session?.Node?.ClientId} host={_session?.RemoteHost} type={exception.GetType().Name} {exception}");
+
         if (exception is SocketException or RlpReaderException or ReadTimeoutException)
         {
             if (_logger.IsTrace) TraceCommunicationError(exception);
