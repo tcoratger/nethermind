@@ -150,6 +150,9 @@ public partial class ExecutionRequestsProcessor : IExecutionRequestsProcessor, I
         if (!spec.RequestsEnabled || block.IsGenesis)
             return;
 
+        // EIP-8298: the request calls run at the last block access index, apart from the pre-execution calls.
+        _transactionProcessor.BeginPostExecutionSystemCalls();
+
         ArrayPoolListRef<byte[]> requests = new(ExecutionRequestExtensions.MaxRequestsCount);
         try
         {

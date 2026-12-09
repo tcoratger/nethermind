@@ -849,6 +849,53 @@ public class Eip8298Tests : VirtualMachineTestsBase
             new SystemCall { GasLimit = Eip8037Constants.SystemCallGasLimit, To = target, SenderAddress = Address.SystemUser };
     }
 
+    // Without a block access list, the post-execution system calls share nothing with the pre-execution ones.
+    [Test]
+    public void SourceCreatedByPreExecutionSystemCall_IsValidAfterPostExecutionBegins_WithoutBlockAccessList([Values] bool postExecution)
+    {
+        // Fixture state as in the test above, over a state that records no block access list.
+        byte[] initCode = Prepare.EvmCode.ForInitOf(SourceCode).Done;
+        byte[] salt = new byte[32];
+        Address factory = TestItem.AddressD;
+        Address created = ContractAddress.From(factory, salt, initCode);
+        Address adopter = TestItem.AddressE;
+        byte[] adopterCode = Prepare.EvmCode.SETCODEFROM(created).PushData(0).Op(Instruction.SSTORE).STOP().Done;
+        TestState.CreateAccount(factory, 0);
+        TestState.InsertCode(factory, Prepare.EvmCode.Create2(initCode, salt, 0).STOP().Done, Spec);
+        TestState.CreateAccount(adopter, 0);
+        TestState.InsertCode(adopter, adopterCode, Spec);
+        TestState.Commit(Spec);
+
+        using IContainer container = new ContainerBuilder()
+            .AddModule(new TestNethermindModule())
+            .AddSingleton<ISpecProvider>(SpecProvider)
+            .Build();
+        using ILifetimeScope scope = container.BeginLifetimeScope(builder => builder.AddSingleton<IWorldState>(TestState));
+        ITransactionProcessor processor = scope.Resolve<ITransactionProcessor>();
+        Block block = Build.A.Block.WithNumber(BlockNumber).WithTimestamp(Timestamp).TestObject;
+        processor.SetBlockExecutionContext(new BlockExecutionContext(block.Header, SpecProvider.GetSpec(block.Header)));
+
+        // Two system calls:
+        //
+        //     one group   : [create source, adopt source] -> source counts as created -> push 0
+        //     post starts : [create source], post-execution, [adopt source] -> deployed code -> push 1
+        TransactionResult create = processor.Execute(SystemCallTo(factory), NullTxTracer.Instance);
+        if (postExecution) processor.BeginPostExecutionSystemCalls();
+        TransactionResult adopt = processor.Execute(SystemCallTo(adopter), NullTxTracer.Instance);
+
+        // Slot 0 holds what SETCODEFROM pushed.
+        TestState.Get(new StorageCell(adopter, 0), out UInt256 success);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(create.TransactionExecuted && adopt.TransactionExecuted, Is.True, "executed");
+            Assert.That(success, Is.EqualTo(postExecution ? UInt256.One : UInt256.Zero), "SETCODEFROM result");
+            AssertCodeHash(adopter, postExecution ? SourceCodeHash : Keccak.Compute(adopterCode));
+        }
+
+        static Transaction SystemCallTo(Address target) =>
+            new SystemCall { GasLimit = Eip8037Constants.SystemCallGasLimit, To = target, SenderAddress = Address.SystemUser };
+    }
+
     public enum SourceKind { Missing, SameCode, OtherCode }
 
     // Expected values are the EIP-8298 execution-gas table under the EIP-8038 access costs.

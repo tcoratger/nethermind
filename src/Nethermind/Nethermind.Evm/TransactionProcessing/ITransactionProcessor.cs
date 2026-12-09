@@ -17,6 +17,10 @@ public interface ITransactionProcessor
     void SetBlockExecutionContext(BlockHeader blockHeader);
     void SetBlockExecutionContext(in BlockExecutionContext blockExecutionContext);
 
+    /// <summary>EIP-8298: starts the post-execution system calls, which share no created accounts with the earlier ones.</summary>
+    /// <remarks>Without a block access list, no index separates them from the pre-execution calls.</remarks>
+    void BeginPostExecutionSystemCalls() { }
+
     public interface IBlobBaseFeeCalculator
     {
         bool TryCalculateBlobFees(BlockHeader header, Transaction transaction,

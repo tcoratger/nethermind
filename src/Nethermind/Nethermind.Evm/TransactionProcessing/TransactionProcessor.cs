@@ -215,10 +215,16 @@ namespace Nethermind.Evm.TransactionProcessing
         {
             _blockCumulativeExecutionGas = 0;
             _blockCumulativeStateGas = 0;
-            // A new block starts with no system call creations, here and in the processor that runs system calls.
+            // A new block starts with no system call creations.
+            BeginPostExecutionSystemCalls();
+            VirtualMachine.SetBlockExecutionContext(in blockExecutionContext);
+        }
+
+        public void BeginPostExecutionSystemCalls()
+        {
+            // Forget the creations here and in the processor that runs system calls.
             ForgetSystemCallCreates();
             _systemTransactionProcessor?.ForgetSystemCallCreates();
-            VirtualMachine.SetBlockExecutionContext(in blockExecutionContext);
         }
 
         /// <summary>EIP-8298: drops the accounts created by earlier system calls.</summary>
@@ -232,7 +238,7 @@ namespace Nethermind.Evm.TransactionProcessing
         /// <summary>EIP-8298: the accounts created by the earlier system calls at the block access index of the next one.</summary>
         /// <remarks>
         /// The index is the one of the block access list being recorded.
-        /// Without one, every system call since the block execution context was set shares the set.
+        /// Without one, the set lasts until the post-execution system calls begin or the next block.
         /// </remarks>
         private HashSet<AddressAsKey> GetSystemCallCreates()
         {
